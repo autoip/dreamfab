@@ -92,6 +92,52 @@ def pause_after(path, t, until=None, thr=-50.0, min_len=0.06):
     return None
 
 
+def pauses(path, min_len=0.18, below=22.0):
+    """Every pause of an audio file, as (start, end) in seconds: at least min_len s that stay `below` dB under the
+    file's own speech level, in 10 ms steps, so a quiet recording and a loud one are read alike."""
+    import numpy as np
+    pause_after(path, 0, 0)   # loads the file's loudness steps
+    db = _pcm[path]
+    quiet = np.concatenate([[False], db < np.percentile(db, 95) - below, [False]]).astype(int)
+    edge = np.diff(quiet)
+    return [(float(a) / 100, float(b) / 100) for a, b in zip(np.where(edge == 1)[0], np.where(edge == -1)[0]) if b - a >= round(min_len * 100)]
+
+
+def snap_starts(path, starts, reach=1.4):
+    """Starts in seconds (of sentences or comma parts, in order) moved to the ends of pauses, each to its own pause and
+    in the same order: the long pauses near the estimates win. For a voice the recogniser reads only roughly, such as
+    Taiwanese through a Mandarin model, whose word times are a few tenths of a second out. A start with no pause within
+    `reach` s stays where it was."""
+    ps = pauses(path)
+    cost = lambda t, p: abs(p[1] - t) - 0.8 * min(p[1] - p[0], 1.0) if abs(p[1] - t) <= reach else None
+    best = {-1: (0.0, None)}   # last pause used -> (cost so far, (previous state, pause or None))
+    trail = []
+    for t in starts:
+        new = {}
+        for last, (c, _) in best.items():
+            opts = [(last, c + reach, None)] + [(j, c + cost(t, ps[j]), j) for j in range(last + 1, len(ps)) if cost(t, ps[j]) is not None]
+            for j, cc, use in opts:
+                if j not in new or cc < new[j][0]:
+                    new[j] = (cc, (last, use))
+        trail.append(new); best = new
+    out, j = [], min(best, key=lambda k: best[k][0])
+    for t, step in zip(reversed(starts), reversed(trail)):
+        j, use = step[j][1]
+        out.append(t if use is None else float(ps[use][1]))
+    return out[::-1]
+
+
+def quietest(path, a, b):
+    """The middle of the quietest 10 ms step between a and b seconds of an audio file, or None: where to cut when the
+    voice runs straight into its throwaway TAIL with no pause at all (one quiet step between them; cutting where the
+    recogniser starts the TAIL kept the first hiss of 「謝」)."""
+    import numpy as np
+    pause_after(path, 0, 0)   # loads the file's loudness steps
+    db = _pcm[path]
+    i, j = max(0, int(a * 100)), min(len(db), int(b * 100))
+    return (i + int(np.argmin(db[i:j])) + 0.5) / 100 if j > i else None
+
+
 def pause_before_tail(path, t, tail_at):
     """The pause between a part's last words (from t seconds) and its throwaway TAIL, which the recogniser starts at
     tail_at: the first pause of the usual length that starts before the TAIL, else the longest short one. Searching on
@@ -203,6 +249,13 @@ def align_item(it, words):
 
 def words_path(audio):
     return os.path.splitext(audio)[0] + ".words.json"
+
+
+def needs_words(audio):
+    """True when an audio file has no word timings yet, or they are older than the file (a re-read take saved over the
+    old one kept the first take's timings, and its check and cut used them)."""
+    w = words_path(audio)
+    return not os.path.exists(w) or os.path.getmtime(w) < os.path.getmtime(audio)
 
 
 def transcribe(paths, model="medium", language="zh"):

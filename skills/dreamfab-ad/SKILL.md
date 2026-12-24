@@ -42,7 +42,7 @@ step.
   own; product shots are of the user's product or a clearly invented one.
 - **Deliver files, do not upload**, unless the user asks; uploads are private.
 - Narrators: text-to-video of a new person saying one line in the wanted language and manner, never a drama
-  character's voice, never ask the user to record. Voice v3 (`voxcpm2`) reads the script's language.
+  character's voice, never ask the user to record. Voice v3 (`voice_engine="v3"`) reads the script's language.
 - Projects live in the user's `projects/`, never in `ROOT`; keep media, fonts and keys out of git.
 
 ## Workflow

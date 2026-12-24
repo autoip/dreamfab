@@ -51,11 +51,13 @@ A film look: FILM = dict(bars=130, warm=0.08, vignette=0.35) adds black bars (wi
 A closing clip: OUTRO = dict(wide="../outro/out/outro_169.mp4", tall="../outro/out/outro_916.mp4", srt="../outro/out/x.srt")
 (paths from the project folder) is joined onto the end of every cut, the full one and each Short (wide for 16:9, tall for
 the others), with its subtitles added to the end of the .srt: a series' one call to subscribe, made once.
+RENDER["final_size"] = (2560, 1440): the wide cut with an OUTRO is joined at that size (the narration part scaled up), so
+a sharper closing clip, such as an MV rendered from 2x upscaled clips, keeps its detail; without it everything is 1920x1080.
 """
 import os, subprocess, sys
 import numpy as np
 from common import load_project, jload, venc, chapters, written, narration, words_path, transcribe, align_item, lines, \
-    ass_time, sub_styles, sub_events, translations, asr_language, pause_after, pause_before_tail, tail_start
+    ass_time, sub_styles, sub_events, translations, asr_language, pause_after, pause_before_tail, quietest, tail_start, needs_words
 from dreamfab.workflow import get as workflow
 
 W, H, FPS = 1920, 1080, 30
@@ -160,7 +162,7 @@ def build():
     # said earlier ("Kumo Oolong. Cold tea" after "Meet Kumo Oolong"), and the cut fell in the middle of a sentence
     heads = [(h, t.split("\n")[0][:30]) for h, t in chapters(proj)]
     parts, items = [], narration(proj)
-    missing = [it["audio"] for it in items if not it.get("sound") and not os.path.exists(words_path(it["audio"]))]
+    missing = [it["audio"] for it in items if not it.get("sound") and needs_words(it["audio"])]
     if missing:   # a freshly cut or re-read file: time its words first
         transcribe(missing, language=asr_language(proj))
     for it in items:
@@ -201,9 +203,11 @@ def build():
             if gap:
                 s, e = gap
                 return min(s + 0.06, (s + e) / 2), max(e - 0.04, (s + e) / 2)
-            print(f"  !! {os.path.basename(p['path'])}: no pause after 「{p['text'][max(0, b - 8):b].strip()}」, cut where"
-                  f" the throwaway line starts, {p['tail_at']:.2f} s: listen to it")
-            return p["tail_at"], p["tail_at"]
+            q = quietest(p["path"], last[0] + 0.08, p["tail_at"] + 0.05)   # last[0]: the last character starts
+            t = p["tail_at"] if q is None else q
+            print(f"  !! {os.path.basename(p['path'])}: no pause after 「{p['text'][max(0, b - 8):b].strip()}」, cut at the"
+                  f" quietest point, {t:.2f} s (the throwaway line starts {p['tail_at']:.2f} s): listen to it")
+            return t, t
         hi = min(p["dur"], (max(last[1], nxt[0]) if nxt else p["dur"]) + 0.6)
         gap = pause_after(p["path"], last[0] - 0.05, hi)
         if gap:
@@ -213,8 +217,10 @@ def build():
             print(f"  !! {os.path.basename(p['path'])}: no pause after 「{p['text'][max(0, b - 8):b].strip()}」, played to the"
                   " end of the file: listen to it")
             return p["dur"], p["dur"]
-        mid = (last[1] + nxt[0]) / 2
-        print(f"  !! {os.path.basename(p['path'])}: no pause before 「{p['text'][b:b + 8].strip()}」, cut at {mid:.2f} s")
+        q = quietest(p["path"], last[0] + 0.08, max(last[1], nxt[0]) + 0.05)
+        mid = (last[1] + nxt[0]) / 2 if q is None else q
+        print(f"  !! {os.path.basename(p['path'])}: no pause before 「{p['text'][b:b + 8].strip()}」, cut at the quietest"
+              f" point, {mid:.2f} s")
         return mid, mid
 
     pieces = []   # (part, first char, end char, from s in the file, to s in the file, chapter heading or None)
@@ -329,18 +335,30 @@ def build():
             g = 0 if phrase is None else gtext.find(phrase, pos)
             if g >= 0:
                 found.append((g, img, mv, focus)); pos = g + len(phrase or "")
-        shots, starts = [], []
+        shots, starts, run = [], [], {}
         for k, (pi, a, b, fa, fb, _) in enumerate(pieces):
             ga, gb = offs[pi] + a, offs[pi] + b
             inside = [s for s in found if ga <= s[0] < gb]
             before = [s for s in found if s[0] < ga]
             if before and not (inside and inside[0][0] - ga < 4) and (not shots or shots[-1][0] != before[-1][1]):
+                g0, img0, mv0, f0 = before[-1]
+                key0, _, sec0 = img0.rpartition(":")
+                ps = int(np.searchsorted(offs, g0, side="right") - 1)
+                if key0 in getattr(proj, "CLIPS", {}) and ps == pi:
+                    # a video that is already playing (one 3D chapter, say): pick it up where the clip begins, the frame
+                    # the full video shows under these words, not from its top
+                    j = next(j for j in range(g0 - offs[ps], len(parts[ps]["text"])) if parts[ps]["ct"][j])
+                    run[len(shots)] = (key0, float(sec0) + max(0.0, fa - (parts[ps]["ct"][j][0] - 0.15)))
                 shots.append(before[-1][1:]); starts.append(place[k] + fa)
             for g, img, mv, focus in inside:
                 i = next(j for j in range(g - offs[pi], b) if parts[pi]["ct"][j])
                 shots.append((img, mv, focus)); starts.append(max(place[k] + fa, when(pi, i)[0] - 0.15))
         if shots:
+            if 0 in run:   # the first picture now starts at 0, before the clip's first words: start the video that much earlier
+                run[0] = (run[0][0], max(0.0, run[0][1] - starts[0]))
             starts[0] = 0.0
+        for i, (key0, sec0) in run.items():
+            shots[i] = (f"{key0}:{sec0:.3f}",) + tuple(shots[i][1:])
     if not shots:
         sys.exit("no SHOTS")
 
@@ -387,13 +405,14 @@ def build():
         b = round(16 * size / 64)   # the box's padding grows with the letters; a dark box 5 px larger behind it is the outline
         ass.append(f"Dialogue: 3,{at}\\bord{b + 5}\\3c&H222222&\\1c&H222222&{pop}}}{st['text']}")
         ass.append(f"Dialogue: 4,{at}\\bord{b}\\shad0\\3c{bgr(col)}\\1c{bgr(ink)}{pop}}}{st['text']}")
-    def fit(s, n=13, half_of=False):   # a line too wide for the screen breaks in two, at a comma near its middle if
+    def fit(s, n=13, half_of=False, room=None):   # a line too wide for the screen breaks in two, at a comma near its middle if
         # there is one; a half that would still run off the screen (over about 1.45 n) breaks again (e05's Short: a
-        # 25-character clause after 「今年八月，」 ran off a phone)
+        # 25-character clause after 「今年八月，」 ran off a phone); room: the most characters a row holds at this
+        # size (18 characters at size 68 ran off both edges of a Short, under 1.45 n)
         """Latin letters and spaces count about half a character. Break after a comma, else at a space (Korean),
         else anywhere but inside a word in Latin letters."""
         wide = [0.55 if ord(c) < 128 else 1.0 for c in s]
-        if sum(wide) <= (1.45 * n if half_of else n):
+        if sum(wide) <= (min(1.45 * n, room or 1e9) if half_of else n):
             return s
         half = sum(wide) / 2
         at = lambda k: abs(sum(wide[:k]) - half)
@@ -401,11 +420,11 @@ def build():
         cut = min([k + 1 for k, c in enumerate(s) if c in "，、：," and 3 < k < len(s) - 3]
                   or [k for k, c in enumerate(s) if c == " " and 2 < k < len(s) - 2]
                   or [k for k in range(2, len(s) - 1) if not (word(s[k - 1]) and word(s[k]))], key=at)
-        return fit(s[:cut].rstrip(), n, True) + "\\N" + fit(s[cut:].lstrip(), n, True)
+        return fit(s[:cut].rstrip(), n, True, room) + "\\N" + fit(s[cut:].lstrip(), n, True, room)
     if vert:
         # bilingual lines run to three or four rows: hang them from just under the picture so they grow downwards
         hang = f"{{\\an8\\pos({OW // 2},{pic_y + pic_h + 36})}}" if tr or aspect == "1:1" else ""
-        ass += sub_events(sub, [(a, b, hang + both(fit(s), t2 and fit(t2, 16))) for a, b, s, t2 in subs], OW, OH)
+        ass += sub_events(sub, [(a, b, hang + both(fit(s, room=int(0.94 * OW / sub["size"])), t2 and fit(t2, 16))) for a, b, s, t2 in subs], OW, OH)
         head = "\\N".join(S.get("head", title or ()))
         if head:
             hy, hs = (24, "\\fs52") if aspect == "1:1" else (230 if layout == "square" else 250, "")
@@ -660,7 +679,8 @@ def build():
         clip = os.path.join(D, clip)
         body = os.path.splitext(out)[0] + "_body.mp4"
         os.replace(out, body)
-        norm = f"fps={FPS},scale={OW}:{OH},setsar=1,format=yuv420p"
+        FW, FH = (getattr(proj, "RENDER", {}).get("final_size") or (OW, OH)) if aspect == "16:9" else (OW, OH)
+        norm = f"fps={FPS},scale={FW}:{FH}:flags=lanczos,setsar=1,format=yuv420p"
         aud = "aresample=48000,aformat=channel_layouts=stereo"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", body, "-i", clip, "-filter_complex",
                         f"[0:v]{norm}[v0];[1:v]{norm}[v1];[0:a]{aud}[a0];[1:a]{aud}[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]",

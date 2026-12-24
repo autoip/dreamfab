@@ -33,7 +33,7 @@ T2I = dict(dict(mode="standard"), **getattr(proj, "T2I", {}))   # v3 / v4 only w
 STYLE = proj.STYLE
 NEG = getattr(proj, "NEG", "text, letters, words, logo, watermark, subtitles, extra fingers, deformed hands, nude, nsfw")
 VIDEO = dict(dict(resolution="768p", aspect_ratio=ASPECT), **getattr(proj, "VIDEO", {}))
-LS_FIELDS = getattr(proj, "LS_FIELDS", {})   # e.g. dict(engine="h3") for lip-sync 3.0
+LS_FIELDS = getattr(proj, "LS_FIELDS", {})   # e.g. dict(engine="v3") for lip-sync 3.0
 sb, warn = build(proj)
 missing = []
 

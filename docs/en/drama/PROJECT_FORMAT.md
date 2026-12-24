@@ -22,7 +22,7 @@
 | `PROP_STYLE` *(optional)* | Style sentence for prop references, in place of `STYLE`; default "a studio product photograph of the object alone, nobody in the picture". With the drama-still style a prop comes back as a scene with actors |
 | `NEG` *(optional)* | Shared negative prompt (the default includes `nude, nsfw`) |
 | `VIDEO` *(optional)* | Video parameters. Default: `dict(resolution="768p", aspect_ratio=ASPECT)` |
-| `LS_FIELDS` *(optional)* | Extra lip-sync fields, e.g. `dict(engine="h3")` (lip-sync 3.0: more accurate mouths, smaller output) |
+| `LS_FIELDS` *(optional)* | Extra lip-sync fields, e.g. `dict(engine="v3")` (lip-sync 3.0: more accurate mouths, smaller output) |
 | `T2I` *(optional)* | Extra text-to-image fields. Default: `dict(mode="v3")` |
 | `SIZES` *(optional)* | Still sizes: `frame` (shot first frames and sets, default `540x960` / landscape `960x540`), `portrait` (character sheets, `768x1024`), `square` (props, `1024x1024`) |
 

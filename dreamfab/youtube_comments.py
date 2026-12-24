@@ -126,6 +126,7 @@ def main():
             continue
         if dry:
             print(f"  would reply on {i['video']} to {i['author']}: {text}")
+            n += 1
             continue
         r = yt.comments().insert(part="snippet", body=dict(snippet=dict(parentId=i["thread"], textOriginal=text))).execute()
         i["sent"], i["sent_at"] = r["id"], datetime.now().isoformat(timespec="seconds")

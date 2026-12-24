@@ -185,7 +185,11 @@ f = lambda v: f"{int(v // 3600):02d}:{int(v % 3600 // 60):02d}:{int(v % 60):02d}
 for s in sections:
     lines = s.get("lines") or []
     for i, (t, x) in enumerate(lines):
-        t1 = lines[i + 1][0] if i + 1 < len(lines) else min(s["span"][1], t + 2.5)
+        if i + 1 < len(lines):
+            t1 = lines[i + 1][0]
+        else:  # a section's last line runs to its last sung word (a held note outlasts 2.5 s), at most 10 s
+            sung = [w[1] for w in words if t <= w[0] < min(s["span"][1], t + 10)]
+            t1 = min(s["span"][1], max([t + 2.5] + sung))
         if CUT <= t < END:
             srt.append(f"{k}\n{f(t - CUT + OPEN_S)} --> {f(min(t1, END) - CUT + OPEN_S)}\n{x}\n"); k += 1
 open(os.path.join(OUT, f"{NAME}.{R['lang']}.srt"), "w", encoding="utf-8-sig").write("\n".join(srt))

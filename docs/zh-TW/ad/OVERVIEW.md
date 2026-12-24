@@ -73,7 +73,7 @@ projects/<品牌>/<活動>/
    python explain/narration.py P jobs && python dreamfab/aip_runner.py P/jobs/voice_jobs.json
    python explain/narration.py P check
    ```
-   語音 v3（`voxcpm2`）照文字的語言唸。
+   語音 v3（`voice_engine="v3"`）照文字的語言唸。
 5. **畫面**（解說線的 `SHOTS`）：
    - **現有作品**：`CLIPS` 放影片片段，`SHOTS` 寫 `"代號:秒"`。
    - **產品畫面**：文生圖 v4 拍產品照，或用圖生影片讓它動起來。

@@ -7,7 +7,7 @@ SCRIPT = "script.md"
 STYLE = "variety"
 # 旁白：文生影片做一位新的旁白開口（../voices/raw/），切 5-15 s 當樣本；語氣照風格包：bright, playful variety-show narrator who laughs as she talks
 VOICE = "../voices/NARR_JA.wav"
-VOICE_FIELDS = dict(voice_engine="voxcpm2")
+VOICE_FIELDS = dict(voice_engine="v3")
 SAY = []
 
 TITLE = ("(title)", "(subtitle)")

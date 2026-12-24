@@ -137,12 +137,15 @@ PRICE = {
     "/videos/image-to-video": {"480p": 6, "768p": 15, "2k": 36},     # per second
     "/videos/text-to-video": {"480p": 6, "768p": 15, "2k": 36},      # per second
     "/videos/keyframe": 8,                                          # per second
-    "/videos/lip-sync": dict(ltx2=50, h3_480p=50, h3_768p=75),
+    "/videos/lip-sync": dict(v2=50, v3_480p=50, v3_768p=75),
     "/videos/restore": 30,                                          # per 8 s segment of the source video
     "/videos/dance": 99,
     "/voice/clone": 50,
     "/voice/song": 30,
 }
+
+
+LIPSYNC_OLD = dict(ltx2="v2", h3="v3")   # the names before 2026-12; the API still takes them
 
 
 def off_peak(credits):
@@ -173,5 +176,7 @@ def _list_price(job, src_dur):
     if ep in ("/videos/image-to-video", "/videos/text-to-video"):
         return p.get(f.get("resolution", "768p"), 15) * secs
     if ep == "/videos/lip-sync":
-        return p["ltx2"] if f.get("engine", "ltx2") == "ltx2" else p["h3_" + f.get("resolution", "480p")]
+        e = f.get("engine", "v2")
+        e = LIPSYNC_OLD.get(e, e)
+        return p["v2"] if e == "v2" else p["v3_" + f.get("resolution", "480p")]
     return 0

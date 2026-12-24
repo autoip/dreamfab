@@ -32,7 +32,7 @@ MULTI_NEG = getattr(proj, "MULTI_NEG", "dialogue, talking, short people, stubby 
                                        "tiny figures in the distance, full body shot, legs, feet, wide shot")
 MULTI_DESC_PREFIX = getattr(proj, "MULTI_DESC_PREFIX", "tall slender adult, ")
 VIDEO = getattr(proj, "VIDEO", dict(duration_seconds="5", resolution="768p", aspect_ratio="16:9"))
-LS_FIELDS = getattr(proj, "LS_FIELDS", {})  # extra lip-sync fields, e.g. dict(engine="h3", resolution="768p")
+LS_FIELDS = getattr(proj, "LS_FIELDS", {})  # extra lip-sync fields, e.g. dict(engine="v3", resolution="768p")
 
 
 def pad(key, c, whole=False):

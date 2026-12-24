@@ -63,7 +63,7 @@ SAY = SAY + [("範圍，最快", "範圍。最快")]
 
 ## Before you swap: other ways
 - **Write numbers as words**: 一千一百四十三 is safer than 1,143. On the news line the spoken column has words and the subtitle column has digits.
-- **Write English as English**: Dow Jones, Oracle, Apple in Latin letters are read in English. On the news line the subtitle column can still show Chinese names.
+- **Write English as English**: Dow Jones, Oracle, Apple in Latin letters are read in English (not by the Taiwanese voice `taigi`, which skips Latin letters: see "A brief in Taiwanese" in the [news line](news/OVERVIEW.md)). On the news line the subtitle column can still show Chinese names.
 - **Rephrase**: with no same-sounding character to hand, say it another way (一路貶爵 → 一路降爵).
 
 ## Trouble that is not a misread

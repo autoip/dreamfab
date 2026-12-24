@@ -22,7 +22,7 @@
 | `PROP_STYLE` *(選填)* | 道具參考圖的風格句，取代 `STYLE`，預設「只有物件、沒有人的產品照」。道具圖套劇照的風格會被畫成有演員的場景 |
 | `NEG` *(選填)* | 共用 negative prompt（預設含 `nude, nsfw`） |
 | `VIDEO` *(選填)* | 影片參數，預設 `dict(resolution="768p", aspect_ratio=ASPECT)` |
-| `LS_FIELDS` *(選填)* | 對嘴的額外參數，例如 `dict(engine="h3")`（對嘴 3.0：嘴型更準，輸出較小） |
+| `LS_FIELDS` *(選填)* | 對嘴的額外參數，例如 `dict(engine="v3")`（對嘴 3.0：嘴型更準，輸出較小） |
 | `T2I` *(選填)* | 文生圖的額外參數，預設 `dict(mode="v3")` |
 | `SIZES` *(選填)* | 靜圖尺寸：`frame`（鏡頭首幀、場景，預設 `540x960`／橫式 `960x540`）、`portrait`（定裝，`768x1024`）、`square`（道具，`1024x1024`） |
 

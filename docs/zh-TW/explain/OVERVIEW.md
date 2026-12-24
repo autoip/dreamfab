@@ -98,7 +98,7 @@ projects/<系列>/
 
 這些都是選用的，不寫就跟上面一樣。廣告線（[ad/](../ad/OVERVIEW.md)）也用同一個合成程式。
 
-- **外語旁白**：`RENDER = {"lang": "ja"}`（`ko`、`en`……），語音辨識和字幕檔都跟著換語言。旁白用語音 v3：`VOICE_FIELDS = dict(voice_engine="voxcpm2")`，文案直接寫那個語言。
+- **外語旁白**：`RENDER = {"lang": "ja"}`（`ko`、`en`……），語音辨識和字幕檔都跟著換語言。旁白用語音 v3：`VOICE_FIELDS = dict(voice_engine="v3")`，文案直接寫那個語言。
 - **雙語字幕**：文案每一行底下加一行 `> 譯文`，例如日文一行、下一行 `> 中文`。這時一行文案＝一句字幕（一列放得下，約 26 字內），譯文用小一號的字排在下面（`SUBS` 的 `font2`、`size2`、`fill2`），另外多出一個 `RENDER["lang2"]`（預設 `zh-TW`）的 `.srt`。`>` 開頭的行不會唸出來。
 - **影片片段當畫面**：`CLIPS = {"代號": "路徑.mp4"}`，`SHOTS` 寫 `("代號:3.0", "從哪幾個字", "", None)` 就從第 3 秒開始播，鋪滿畫面；直式影片會放在中間、兩邊是模糊的同一段。運鏡寫 `frame` 就改放金框裡。片段本身的聲音不用。
 - **插一段原音**：`NARRATION` 裡放 `dict(audio="voice/taiyu.wav", sound=True)`，在兩段旁白中間整段播出，沒有字幕。例如講到「也會說台語」時接一句真的台語。旁白要先在那句之後切成兩個檔。
@@ -117,7 +117,7 @@ projects/<系列>/
 | `LINE = "explain"` | 資源庫把這個資料夾當一般檔案瀏覽 |
 | `NAME`、`RENDER`、`EDITS` | 輸出檔名、字幕語言；`EDITS` 給上傳程式用 |
 | `SCRIPT`、`VOICE` | 文案、旁白樣本 |
-| `VOICE_FIELDS` | 選用：語音克隆多帶的欄位，例如方言語音 v3 `dict(voice_engine="voxcpm2", dialect="sichuan")`（文案要用方言用字寫） |
+| `VOICE_FIELDS` | 選用：語音克隆多帶的欄位，例如方言語音 v3 `dict(voice_engine="v3", dialect="sichuan")`（文案要用方言用字寫） |
 | `SAY` | （字幕原文, 配音稿）成對，一樣長 |
 | `NARRATION` | 選用：實際播哪些音檔（剪過、補唸過時）；`stop_at`／`start_at` 只播一個檔的前段／後段，兩版各取唸對的部分 |
 | `VOICE_SPLIT` | 選用：`"chapter"` 一章一段旁白 |

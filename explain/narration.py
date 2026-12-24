@@ -5,7 +5,7 @@ usage: python explain/narration.py PROJECT_DIR jobs [--max 1100] [--per-chapter]
                                                                   --max characters, split between chapters (the API takes
                                                                   1,200), SAY applied, read in proj.VOICE
                                                                   (proj.VOICE_FIELDS: more /voice/clone fields, e.g.
-                                                                  voice_engine="voxcpm2", dialect="sichuan"). Each part
+                                                                  voice_engine="v3", dialect="sichuan"). Each part
                                                                   ends with a throwaway line (common.TAIL) that render.py
                                                                   leaves out. --per-chapter (or VOICE_SPLIT = "chapter"
                                                                   in project.py): one part per chapter, so no chapter is
@@ -19,7 +19,7 @@ Submit with: python dreamfab/aip_runner.py PROJECT_DIR/jobs/voice_jobs.json [--o
 """
 import os, subprocess, sys
 from common import load_project, P, jload, jdump, estimate, off_peak, chapters, spoken, narration, words_path, transcribe, align, PUNCT, \
-    asr_language, tail, pause_after, pause_before_tail, tail_start
+    asr_language, tail, pause_after, pause_before_tail, tail_start, needs_words
 
 if len(sys.argv) < 3 or sys.argv[2] not in ("jobs", "check", "cut"):
     sys.exit(__doc__)
@@ -73,7 +73,7 @@ elif cmd == "check":
     if args:
         want = {os.path.abspath(os.path.join(D, a)) for a in args}
         items = [it for it in items if os.path.abspath(it["audio"]) in want]
-    todo = [it["audio"] for it in items if os.path.exists(it["audio"]) and not os.path.exists(words_path(it["audio"]))]
+    todo = [it["audio"] for it in items if os.path.exists(it["audio"]) and needs_words(it["audio"])]
     if todo:
         transcribe(todo, language=asr_language(proj))
     for it in items:

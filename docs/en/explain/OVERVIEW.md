@@ -103,7 +103,7 @@ Every batch that costs credits is quoted at full and off-peak price first and wa
 
 All optional; without them an episode is made as above. The ad line ([ad/](../ad/OVERVIEW.md)) renders with the same program.
 
-- **Narration in another language**: `RENDER = {"lang": "ja"}` (`ko`, `en`, ...) switches the speech recognition and the subtitle file. Read it with voice v3, `VOICE_FIELDS = dict(voice_engine="voxcpm2")`, from a script written in that language.
+- **Narration in another language**: `RENDER = {"lang": "ja"}` (`ko`, `en`, ...) switches the speech recognition and the subtitle file. Read it with voice v3, `VOICE_FIELDS = dict(voice_engine="v3")`, from a script written in that language.
 - **Bilingual subtitles**: put `> translation` on the line under each script line (say a Japanese line, then `> Chinese`). Then one script line is one subtitle (keep it to one row, about 26 characters) with its translation under it in a smaller face (`SUBS` `font2`, `size2`, `fill2`), and a second `.srt` in `RENDER["lang2"]` (default `zh-TW`) is written. Lines starting with `>` are not read aloud.
 - **Video clips as pictures**: `CLIPS = {"key": "path.mp4"}`; `("key:3.0", "first words", "", None)` in `SHOTS` plays it from 3.0 s across the whole picture (a vertical clip stands in the middle on a blurred copy of itself; move `frame` puts it in the gold frame). The clip's own sound is not used.
 - **A sound between two parts**: `dict(audio="voice/taiyu.wav", sound=True)` in `NARRATION` plays the file whole between the parts around it, with no subtitles (say, a real line of Taiwanese right after "it speaks Taiwanese too"). Cut the narration in two at that sentence first.
@@ -122,7 +122,7 @@ All optional; without them an episode is made as above. The ad line ([ad/](../ad
 | `LINE = "explain"` | the library serves the folder as plain files |
 | `NAME`, `RENDER`, `EDITS` | output name, subtitle language; `EDITS` is for the uploader |
 | `SCRIPT`, `VOICE` | the script, the narrator's sample |
-| `VOICE_FIELDS` | optional: more voice-clone fields, e.g. the dialect voice v3 `dict(voice_engine="voxcpm2", dialect="sichuan")` (write the script in the dialect's own words) |
+| `VOICE_FIELDS` | optional: more voice-clone fields, e.g. the dialect voice v3 `dict(voice_engine="v3", dialect="sichuan")` (write the script in the dialect's own words) |
 | `SAY` | (written, spoken) pairs of the same length |
 | `NARRATION` | optional: which audio files play (after a cut or a re-read); `stop_at` / `start_at` play only the first / last stretch of a file, to take each take where it was read right |
 | `VOICE_SPLIT` | optional: `"chapter"` for one narration part a chapter |

@@ -14,8 +14,11 @@ Task: make today's episode of the show in {SHOW} with Dreamfab's news line, and 
   script.md.
 
 ## Steps
-0. Is there news today? If the market the show covers did not open (weekend, holiday), make nothing: write one line
-   with the reason in {SHOW}/daily_log.md and stop.
+0. Is there news today? The day this episode covers, as the program worked it out from series.py's MARKET (the
+   exchange's holiday rules): {MARKET}. If that market did not open (weekend, holiday), make nothing: write one line
+   with the reason in {SHOW}/daily_log.md and stop. Unless series.py's ROTA has "closed": then the show runs on a
+   holiday too, as a news round-up with no price moves (no index, stock or futures change or close), and `new`
+   writes ROTA's holiday opening into the script.
 1. `news/make.py new {SHOW} {DATE}`
 2. Research: primary and English sources first, the searches sent together; every number from two sources that agree
    (when they do not, a quote page's historical close decides). A number with no second source stays out.
@@ -29,6 +32,7 @@ Task: make today's episode of the show in {SHOW} with Dreamfab's news line, and 
      biggest story as one image in English prose, rising in red light and falling in green for a Taiwanese audience;
      no text, logos, real people or flags; the subject in the middle), then `hero` → `submit DAY hero --off-peak`
      before `cover`. A subject hidden by the box at the bottom: COVER shift=40 or so moves the picture up.
+     When series.py sets COVER_ANCHOR, the cover shows the anchor instead: no COVER_HERO, no `hero`.
 4. `voice` → `submit DAY voice --off-peak` → `check`.
    - A word read wrong (`check` lists it; an English name the recogniser writes another way does not count): put a
      same-length swap in common characters that sound the same into series.py's SAY, then `redo DAY FIRST LAST` →

@@ -8,7 +8,7 @@ SCRIPT = "script.md"
 STYLE = "keynote"                          # ad/styles.py; the Japanese version is "variety"
 # 旁白：文生影片做一位新的旁白開口（../voices/raw/NARR_EN.mp4），切 5-15 s 當樣本 ../voices/NARR_EN.wav
 VOICE = "../voices/NARR_EN.wav"
-VOICE_FIELDS = dict(voice_engine="voxcpm2", style="clear, confident product-launch presenter")
+VOICE_FIELDS = dict(voice_engine="v3", style="clear, confident product-launch presenter")
 SAY = []
 
 TITLE = ("Kumo Oolong", "Cold tea. Warm mountains.")

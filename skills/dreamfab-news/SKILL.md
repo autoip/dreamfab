@@ -57,7 +57,8 @@ through `news/make.py`; read `ROOT/docs/en/news/OVERVIEW.md` before the first da
    `script.md` has the fixed first and last lines.
 2. Research (send the searches together; it takes about a minute) and write `script.md`, one line per sentence:
    `spoken｜subtitle｜picture`.
-   - About 11 lines and 280 characters make a minute.
+   - About 11 lines and 280 characters make a minute (190-200 characters in Taiwanese, `voice_engine="taigi"`: its
+     spoken column is in Taiwanese characters with no Latin letters; the overview says how).
    - Spoken: numbers as words; company and index names in English (Dow Jones, Oracle, Apple…); local companies in the
      local language; avoid words with two readings (in Chinese, 重啟 → 恢復).
    - Subtitle: digits, local names.

@@ -59,7 +59,7 @@ A semi-automatic pipeline: one `project.py` per song drives everything. You (the
   (a bust cut-out narrower than the shoulders ends the arms flat); text-to-image half bodies drift from the face.
 - Lip-sync clips often carry burned-in garbled captions (any colour, any edge). Never write "no text" in the
   prompt (it gets worse); remove them with AutoIP `POST /videos/restore` (`source_video` + `operations[]=subtitle`,
-  30 credits per 8 s). Don't crop or re-cut around captions. `engine=h3` (lip-sync 3.0) burns none and syncs
+  30 credits per 8 s). Don't crop or re-cut around captions. `engine=v3` (lip-sync 3.0) burns none and syncs
   better but outputs 864×480. On a sharp painted background the model writes the lyrics as vertical
   calligraphy restore can't remove: blur the still's background (`bokeh_still.py OUT_DIR P/kf/L_*.png`),
   generate several takes and pick each lyric line from a clean one.

@@ -132,7 +132,7 @@ SCRIPT = "script.md"
 STYLE = "{pack}"
 # 旁白：文生影片做一位新的旁白開口（../voices/raw/），切 5-15 s 當樣本；語氣照風格包：{voice}
 VOICE = "../voices/NARR_{LANG}.wav"
-VOICE_FIELDS = dict(voice_engine="voxcpm2")
+VOICE_FIELDS = dict(voice_engine="v3")
 SAY = []
 GAPS = dict(lead=0.8, chapter=0.6, title=2.2, part=0.4, end=3.5, xfade=0.6)   # an ad is tighter than an explainer
 CHAPTER_LABELS = False   # no chapter names on screen

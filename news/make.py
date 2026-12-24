@@ -50,6 +50,14 @@ SERIES/series.py (the show; see examples/news/demo):
   BRAND = ("美股", "1分鐘")           the bar at the top (a tag and a title), with DATE and AI_LABEL
   ANCHOR = "cast/ANCHOR_A.png"       the anchor's picture for lip-sync (9:16)
   VOICE = "voices/ANCHOR_A.wav"      her voice sample (VOICE_FIELDS: more /voice/clone fields)
+  VOICE_FIELDS = dict(voice_engine="taigi", taigi_voice="female")   Taiwanese, in a fixed voice (female | male): VOICE
+                                     is not used. Write the spoken column in Taiwanese characters. It skips Latin
+                                     letters (`voice` lists them): SAY_TAIGI = [("AutoIP", "歐刀愛披")] spells a name
+                                     in characters that sound like it; SAY (Mandarin sounds) is left out
+  PAUSE_MAX = 0.45, TEMPO = 1.06     shorten every longer pause of the narration to PAUSE_MAX s, and speed it up:
+                                     the Taiwanese voice rests a second or more between sentences
+  COVER_ANCHOR = True                the cover shows the anchor whole (the clothes she wears that day) over a blurred
+                                     copy of herself, instead of a picture of the story (`hero` is then not needed)
   MUSIC = "music/theme.mp3"          the theme; MUSIC_LOOP = (start, end) of whole bars that may repeat, MUSIC_BAR = 2.0
   OPEN = (kicker, title)             the strap over the anchor at the start; CLOSE the one at the end
   FIRST_LINE / LAST_LINE             fixed script lines (spoken｜subtitle｜anchor)
@@ -65,6 +73,12 @@ SERIES/series.py (the show; see examples/news/demo):
                                      caption carries no link (a post with a link reaches fewer people) (`fb`)
   ROTA = {"fri": dict(ANCHOR="cast/ANCHOR_D.png", VOICE="voices/ANCHOR_D.wav"), "2026-11-05": dict(...)}
                                      another anchor (or any setting) on a weekday or a date; a date wins
+  MARKET = dict(calendar="nyse", day=-1)   the market the show reports and which day an episode covers (-1: the
+                                     day before its date, last night's US close seen from Taiwan). When that day is a
+                                     weekday the market was shut (its holiday rules, or MARKET_CLOSED = {"2025-01-09":
+                                     "國喪日"} for a closure no rule knows), ROTA's "closed" applies (after the
+                                     weekday, before a date), "{holiday}" in its text becoming the holiday's name,
+                                     and `daily` tells the run so ({MARKET} in the daily prompt)
   TITLE_PREFIX = "EP{ep}｜"           put before the titles (SEO file, upload); {ep} = the episode folder's number
                                      (e05_… -> 5), {date} = the day folder's date as M/D ("{date}｜" -> 11/5｜)
 DAY/day.py: DATE, SOURCES, CARDS = {id: html}; row(), bar() and box() are there to build them.
@@ -76,7 +90,7 @@ DAY/script.md: one line per sentence, "spoken｜subtitle｜picture" (picture = a
 consecutive lines stays on screen). Spoken: numbers in words. Subtitle: digits.
 """
 import glob, json, os, re, shutil, subprocess, sys, time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import cv2
 import numpy as np
@@ -184,16 +198,74 @@ def settings(f, ns=None):
     return ns
 
 
+def nyse_holiday(d):
+    """The New York Stock Exchange's full-day holiday on weekday d, by name, else None. Its rules, not a list, so
+    no year runs out: a holiday on a Saturday is kept the Friday before, on a Sunday the Monday after. Half days
+    (the day after Thanksgiving, Christmas Eve) trade."""
+    y = d.year
+
+    def nth(month, wd, n):   # the n-th weekday wd of the month; n = -1: the last
+        if n > 0:
+            first = date(y, month, 1)
+            return first + timedelta(days=(wd - first.weekday()) % 7 + 7 * (n - 1))
+        last = date(y + month // 12, month % 12 + 1, 1) - timedelta(days=1)
+        return last - timedelta(days=(last.weekday() - wd) % 7)
+
+    def kept(x):
+        return x - timedelta(days=1) if x.weekday() == 5 else x + timedelta(days=1) if x.weekday() == 6 else x
+
+    a, (b, c) = y % 19, divmod(y, 100)   # Easter Sunday (the anonymous Gregorian algorithm), for Good Friday
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    easter = date(y, (h + l - 7 * m + 114) // 31, (h + l - 7 * m + 114) % 31 + 1)
+    ny = date(y, 1, 1)   # on a Saturday it is not kept on Friday December 31
+    days = {ny + timedelta(days=ny.weekday() == 6): "元旦", nth(1, 0, 3): "馬丁路德金恩紀念日", nth(2, 0, 3): "總統日",
+            easter - timedelta(days=2): "耶穌受難日", nth(5, 0, -1): "陣亡將士紀念日", kept(date(y, 7, 4)): "美國獨立紀念日",
+            nth(9, 0, 1): "勞動節", nth(11, 3, 4): "感恩節", kept(date(y, 12, 25)): "聖誕節"}
+    if y >= 2022:
+        days[kept(date(y, 6, 19))] = "六月節"
+    return days.get(d) if d.weekday() < 5 else None
+
+
+CALENDARS = dict(nyse=nyse_holiday)
+
+
+def closed_on(ns, when):
+    """(the day, the holiday) when series.py's MARKET was shut on the day an episode dated `when` covers, else None.
+    A weekend is not a closure here: the weekday ROTA ("mon", "sat") already says what those days cover."""
+    m = ns.get("MARKET")
+    if not m or not re.fullmatch(r"\d{4}-\d\d-\d\d", when or ""):
+        return None
+    d = datetime.strptime(when, "%Y-%m-%d").date() + timedelta(days=m.get("day", 0))
+    if d.weekday() >= 5:
+        return None
+    name = ns.get("MARKET_CLOSED", {}).get(d.isoformat()) or CALENDARS[m.get("calendar", "nyse")](d)
+    return (d, name) if name else None
+
+
+def rota(ns, when):
+    """The ROTA settings for an episode dated `when` (a day folder's name): its weekday's, "closed" when MARKET was
+    shut on the day it covers, then its date's, later ones winning."""
+    r, table = {}, ns.get("ROTA", {})
+    iso = re.fullmatch(r"\d{4}-\d\d-\d\d", when or "")
+    shut = closed_on(ns, when)
+    for k in ((DAYS[datetime.strptime(when, "%Y-%m-%d").weekday()] if iso else None), "closed" if shut else None, when):
+        for key, v in table.get(k, {}).items():
+            if k == "closed":   # "{holiday}" -> the day's holiday
+                v = (tuple(s.replace("{holiday}", shut[1]) for s in v) if isinstance(v, tuple)
+                     else v.replace("{holiday}", shut[1]) if isinstance(v, str) else v)
+            r[key] = v
+    return r
+
+
 def load(day):
-    """(settings, script rows): series.py, then ROTA for the day's weekday and date, then day.py over it;
+    """(settings, script rows): series.py, then ROTA for the day (rota()), then day.py over it;
     rows = [spoken, subtitle, picture]."""
     ns = dict(row=row, bar=bar, box=box)
     for f in (os.path.join(series_of(day), "series.py"), os.path.join(day, "day.py")):
-        if f.endswith("day.py"):
-            when = os.path.basename(os.path.abspath(day))
-            weekday = DAYS[datetime.strptime(when, "%Y-%m-%d").weekday()] if re.fullmatch(r"\d{4}-\d\d-\d\d", when) else None
-            for k in (weekday, when):   # a guest anchor on a weekday, then on a date
-                ns.update(ns.get("ROTA", {}).get(k, {}))
+        if f.endswith("day.py"):   # a guest anchor on a weekday, a market holiday's opening, then a date's
+            ns.update(rota(ns, os.path.basename(os.path.abspath(day))))
         if os.path.exists(f):
             settings(f, ns)
     rows = [[c.strip() for c in l.split("｜")] for l in open(os.path.join(day, "script.md"), encoding="utf-8").read().splitlines()
@@ -203,9 +275,19 @@ def load(day):
     return ns, rows
 
 
+def taigi(d):
+    """True when the narration is read by the Taiwanese voice (VOICE_FIELDS voice_engine="taigi")."""
+    return d.get("VOICE_FIELDS", {}).get("voice_engine") == "taigi"
+
+
 def say(text, d):
     """SAY = [(written, said)] in series.py or day.py: a same-length, same-sounding swap for a word the voice misreads
-    (光纖 -> 光仙). It changes only what is read; the subtitle column keeps the written word."""
+    (光纖 -> 光仙). It changes only what is read; the subtitle column keeps the written word. Those are Mandarin sounds:
+    the Taiwanese voice gets SAY_TAIGI instead, of any length."""
+    if taigi(d):
+        for written, said in d.get("SAY_TAIGI", []):
+            text = text.replace(written, said)
+        return text
     for written, said in d.get("SAY", []):
         assert len(written) == len(said), f"SAY {written}->{said}: both sides must be the same length"
         text = text.replace(written, said)
@@ -264,14 +346,16 @@ def new_day(series, when=None):
     dt = datetime.strptime(when, "%Y-%m-%d")
     label = f"{dt.month}/{dt.day}（{WEEK[dt.weekday()]}）"
     ns = settings(os.path.join(series, "series.py"))
-    rota = {}
-    for k in (DAYS[dt.weekday()], when):   # ROTA for the day: a Monday's opening line is not about "last night"
-        rota.update(ns.get("ROTA", {}).get(k, {}))
-    ns.update(rota)
+    today = rota(ns, when)   # ROTA for the day: a Monday's opening line is not about "last night"
+    ns.update(today)
+    shut = closed_on(ns, when)
+    if shut:
+        print(f"{shut[0]:%m/%d}（{WEEK[shut[0].weekday()]}）{shut[1]}：the market was shut on the day this episode covers"
+              f" -> ROTA \"closed\"" + ("" if "closed" in ns.get("ROTA", {}) else " (series.py has none)"))
     if days:
         src = open(os.path.join(days[-1], "day.py"), encoding="utf-8").read()
         src = re.sub(r'^DATE\s*=.*$', f'DATE = "{label}"', src, flags=re.M)
-        for k in rota:   # day.py is read after ROTA: a one-line setting carried over from the last day would undo it
+        for k in today:   # day.py is read after ROTA: a one-line setting carried over from the last day would undo it
             src = re.sub(rf'^{k}\s*=.*\n', "", src, flags=re.M)
         print(f"day.py from {os.path.basename(days[-1])}: rewrite SOURCES and CARDS for today")
     else:
@@ -294,6 +378,20 @@ def daily_settings(series):
     ns = settings(os.path.join(series, "series.py"))
     return dict(dict(at="06:30", days="mon-fri", latest=None, prompt="daily_prompt.md",
                      task="Dreamfab " + os.path.basename(os.path.abspath(series))), **ns.get("DAILY", {}))
+
+
+def market_note(ns, when):
+    """{MARKET} in the daily prompt: whether the market traded on the day this episode covers, worked out here (the
+    exchange's holiday rules, MARKET_CLOSED) so the run does not have to guess."""
+    m = ns.get("MARKET")
+    if not m:
+        return "（series.py 沒有 MARKET：休不休市自己查）"
+    d = datetime.strptime(when, "%Y-%m-%d").date() + timedelta(days=m.get("day", 0))
+    label = f"{d.month}/{d.day}（{WEEK[d.weekday()]}）"
+    shut = closed_on(ns, when)
+    if shut:
+        return f"{label}{shut[1]}休市（程式依交易所假日規則判斷）"
+    return f"{label}週末" if d.weekday() >= 5 else f"{label}有開盤（程式依交易所假日規則判斷）"
 
 
 def daily(series, test=False):
@@ -320,7 +418,8 @@ def daily(series, test=False):
     else:
         p = os.path.join(series, cfg["prompt"])
         prompt = open(p if os.path.exists(p) else os.path.join(HERE, "daily_prompt.md"), encoding="utf-8").read()
-        for k, v in dict(DATE=today, SHOW=os.path.relpath(os.path.abspath(series), REPO), PY=sys.executable).items():
+        for k, v in dict(DATE=today, SHOW=os.path.relpath(os.path.abspath(series), REPO), PY=sys.executable,
+                         MARKET=market_note(settings(os.path.join(series, "series.py")), today)).items():
             prompt = prompt.replace("{" + k + "}", v.replace(os.sep, "/"))
     log = os.path.join(series, "logs", today + ("_test" if test else "") + ".log")
     tools = cfg.get("tools", "Bash,PowerShell,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch")
@@ -447,6 +546,8 @@ def hero(day):
     images/cover_hero.png. A cover made for the story is clicked more than the same anchor every day; it costs one
     v4 picture (20 credits, half off-peak) and goes with the narration in the same off-peak run."""
     d, _ = load(day)
+    if d.get("COVER_ANCHOR") and not d.get("COVER_IMAGE"):
+        sys.exit("COVER_ANCHOR is set: the cover shows the anchor, there is no picture to make (run `cover`)")
     if not d.get("COVER_HERO"):
         sys.exit("day.py has no COVER_HERO = \"...\" (the day's story as one picture, English prose)")
     prompt = (d["COVER_HERO"].strip() + " Portrait 9:16 frame; the top third is dark and empty for a headline. "
@@ -457,12 +558,35 @@ def hero(day):
     print(write_jobs(day, "hero", [job]) + ": the cover's picture (20 credits, 10 off-peak)")
 
 
+def anchor_cover(day, d):
+    """images/cover_anchor.png: the anchor whole, her clothes of the day on show, shrunk to 1460 px high in the middle
+    of 1080x1920 over a dimmed, blurred copy of herself; the cover's picture when COVER_ANCHOR is set."""
+    a = imread(sp(day, d["ANCHOR"]))
+    H = min(1460, int(a.shape[0] * 1080 / a.shape[1]))
+    W = int(a.shape[1] * H / a.shape[0])
+    s = cv2.resize(a, (W, H), interpolation=cv2.INTER_AREA).astype(np.float32)
+    bg = cv2.GaussianBlur(cv2.resize(a, (1080, 1920)), (0, 0), 25).astype(np.float32) * 0.55
+    top, x = 96, (1080 - W) // 2
+    can = bg.copy()
+    can[top:top + H, x:x + W] = s
+    m = np.zeros((1920, 1080), np.float32)
+    m[top:top + H, x:x + W] = 1
+    m = cv2.GaussianBlur(m, (0, 0), 18)[..., None]   # soften the seams at her sides
+    can = can * m + bg * (1 - m)
+    out = os.path.join(day, "images", "cover_anchor.png")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    cv2.imencode(".png", can.astype(np.uint8))[1].tofile(out)
+    return out
+
+
 def cover(day):
     """out/<NAME>_cover.jpg (1080x1920): the hook at the top, one line below, over the day's own picture
     (images/cover_hero.png from `hero`, or COVER_IMAGE); without one, over the anchor with her face kept clear.
+    COVER_ANCHOR = True (series.py or day.py): the anchor whole instead, shrunk over a blurred copy of herself
+    (anchor_cover()), so the clothes she wears that day show; no `hero` picture is needed.
     day.py: COVER = dict(lines=[(text, colour), ...], sub="...", shift=420)  colour: up | down | gold | white
     YouTube on a computer shows a Short's cover as a 2:3 tile, 150 px off the top and the bottom of 1080x1920: the date
-    and the box below stay between y 190 and 1730 (11/21: the date was cut in half)."""
+    and the box below stay between y 190 and 1730."""
     import pathlib
     d, _ = load(day)
     c = d.get("COVER")
@@ -470,11 +594,14 @@ def cover(day):
         sys.exit("day.py has no COVER = dict(lines=[(text, colour)], sub=...)")
     colours = dict(up="#ff4d4f", down="#27d17f", gold="#f5c542", white="#ffffff")
     own = os.path.join(day, "images", "cover_hero.png")
-    img = sp(day, d["COVER_IMAGE"]) if d.get("COVER_IMAGE") else own if os.path.exists(own) else None
+    whole = d.get("COVER_ANCHOR") and not d.get("COVER_IMAGE")
+    img = (sp(day, d["COVER_IMAGE"]) if d.get("COVER_IMAGE") else anchor_cover(day, d) if whole
+           else own if os.path.exists(own) else None)
     pic = pathlib.Path(os.path.abspath(img or sp(day, d["ANCHOR"]))).as_uri()
     # the picture moves down so the anchor's face sits below the date and the hook; the day's own picture keeps its
     # top third dark for them and moves less
-    shift = c.get("shift", 300 if img else 560)
+    # COVER_ANCHOR: her face goes below the hook whatever `shift` a day carried over for a picture of the story
+    shift = c.get("anchor_shift", 330) if whole else c.get("shift", 300 if img else 560)
     b1, b2 = d.get("BRAND", ("新聞", ""))
     # a daily show: the date is the first thing read, big enough for a phone's small tile ("11/3（二）" -> "11/3 週二")
     when = d.get("COVER_DATE") or re.sub(r"（(.)）", r" 週\1", d.get("DATE", ""))
@@ -651,11 +778,14 @@ def write_jobs(day, name, jobs):
 
 def clone_job(day, d, jid, text, out):
     """A narration job. It ends with a throwaway line after a paragraph break (explain/common.py TAIL): the voice
-    service cuts off the last moment of what it reads, and cut_tail ends the file at the pause before that line."""
+    service cuts off the last moment of what it reads, and cut_tail ends the file at the pause before that line. A voice
+    of the service's own (Taiwanese, or one made from voice_description) takes no sample."""
     from common import TAIL
-    tail = TAIL["zh"]
-    return dict(id=jid, endpoint="/voice/clone", fields=dict(text=text + "\n\n" + tail, **d.get("VOICE_FIELDS", {})),
-                files=dict(reference_audio=os.path.abspath(sp(day, d["VOICE"])).replace("\\", "/")),
+    fields = d.get("VOICE_FIELDS", {})
+    tail = "多謝收看。" if taigi(d) else TAIL["zh"]
+    own = taigi(d) or fields.get("voice_description")
+    return dict(id=jid, endpoint="/voice/clone", fields=dict(text=text + "\n\n" + tail, **fields),
+                files={} if own else dict(reference_audio=os.path.abspath(sp(day, d["VOICE"])).replace("\\", "/")),
                 out=os.path.abspath(out).replace("\\", "/"), tail=tail)
 
 
@@ -664,7 +794,12 @@ def voice(day):
     text = "\n".join(r[0] for r in rows)
     p = write_jobs(day, "voice", [clone_job(day, d, "narr", text, os.path.join(day, "voice", "narr.flac"))])
     chars = len(re.sub(r"[^\w]|[A-Za-z]", "", text)) + 2 * len(re.findall(r"[A-Za-z]+", text))   # an English word ~ 2
-    print(f"{p}: {len(rows)} lines, {chars} characters (about {chars / 5.2:.0f} s; 5.2 a second was measured)")
+    rate = 3.2 if taigi(d) else 5.2   # measured; Taiwanese with its pauses shortened (PAUSE_MAX)
+    print(f"{p}: {len(rows)} lines, {chars} characters (about {chars / rate:.0f} s; {rate} a second was measured)")
+    if taigi(d):
+        for k, r in enumerate(rows, 1):
+            for w in re.findall(r"[A-Za-z][A-Za-z0-9.&-]*", r[0]):
+                print(f"  !! line {k}: the Taiwanese voice skips 「{w}」: write it in Chinese, or add it to SAY_TAIGI")
 
 
 def redo(day, first, last):
@@ -683,6 +818,69 @@ def submit(day, which, off_peak):
 
 
 # ---- timing in the narration
+def parts_of(text):
+    """The comma parts of a spoken text, as (first, last + 1) character positions."""
+    return [m.span() for m in re.finditer(r"[^，。！？\n]+[，。！？]?", text) if m.group().strip()]
+
+
+def by_pauses(path, text, words):
+    """Word times for a voice the recogniser cannot read (Taiwanese through a Mandarin model): the comma parts of the
+    text start where the pauses of the sound say (explain/common.py snap_starts), and the characters of a part share
+    its time evenly. [[character, start, end], ...] for the whole text, so later alignments match exactly."""
+    from common import align, pauses, snap_starts, PUNCT
+    ct, _ = align(text, words)
+    spans = parts_of(text)
+    first = [next(ct[i][0] for i in range(a, b) if ct[i]) for a, b in spans]
+    starts = snap_starts(path, first)
+    begun = {round(e, 2): s for s, e in pauses(path)}   # a pause's end -> its start
+    end = words[-1][2]
+    out = []
+    for k, (a, b) in enumerate(spans):
+        t0 = starts[k]
+        t1 = begun.get(round(starts[k + 1], 2), starts[k + 1]) if k + 1 < len(spans) else max(end, t0 + 0.3)
+        cs = [c for c in text[a:b] if c not in PUNCT and not c.isspace()]
+        out += [[c, round(t0 + (t1 - t0) * i / len(cs), 3), round(t0 + (t1 - t0) * (i + 1) / len(cs), 3)] for i, c in enumerate(cs)]
+        pace = len(cs) / max(0.01, t1 - t0)
+        if len(cs) >= 4 and not 1.8 <= pace <= 8:   # 2.5-6 is usual; the recogniser skipped a sentence, say one said twice
+            print(f"  !! {os.path.basename(path)} {t0:.1f}-{t1:.1f} s: 「{text[a:b].strip()}」 at {pace:.1f} characters a second:"
+                  " the timing around it is probably wrong; listen, and compare the subtitles")
+    return out
+
+
+def tighten(path, words, longest, tempo):
+    """PAUSE_MAX and TEMPO: every pause of the file longer than `longest` s cut down to it (its middle goes, so both edges
+    keep their breath), then the whole read `tempo` times faster at the same pitch. Returns (words, seconds) on the new
+    clock."""
+    import soundfile as sf
+    from common import pauses, _pcm
+    x, sr = sf.read(path)
+    keep, t = [], 0.0
+    for a, b in pauses(path) if longest else []:
+        want = min(longest, 0.15) if a == 0 else longest   # hardly any silence before the first word
+        if b - a > want:
+            head = 0.0 if a == 0 else want / 2
+            keep.append((t, a + head)); t = b - (want - head)
+    keep.append((t, len(x) / sr))
+    fade = np.linspace(0, 1, max(2, int(0.004 * sr)))
+    fade = fade if x.ndim == 1 else fade[:, None]
+    parts = []
+    for a, b in keep:
+        y = x[int(a * sr):int(b * sr)].copy()
+        if len(y) > 2 * len(fade):   # no click at a join
+            y[:len(fade)] *= fade; y[-len(fade):] *= fade[::-1]
+        parts.append(y)
+    tmp = os.path.splitext(path)[0] + "_join.wav"
+    sf.write(tmp, np.concatenate(parts), sr)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-af", f"atempo={tempo}", "-c:a", "flac", path], check=True)
+    os.remove(tmp)
+    _pcm.pop(path, None)   # the loudness steps of the file as it was
+
+    def clock(t):
+        gone = sum(max(0.0, min(t, b[0]) - a[1]) for a, b in zip([(0.0, 0.0)] + keep, keep))
+        return round((t - gone) / tempo, 3)
+    return [[w, clock(a), clock(b)] for w, a, b in words], sf.info(path).duration
+
+
 def cut_tail(day, f):
     """voice/F as it came back ends with the job's throwaway line (clone_job): keep it as F_raw.flac and make F end at
     the pause before that line, with its word times. Done once per submitted job (voice/F.cut.json keeps the task id),
@@ -691,7 +889,8 @@ def cut_tail(day, f):
     from common import align, pause_after, transcribe, words_path, PUNCT
     path = os.path.join(day, "voice", f)
     job = next((j for jf in sorted(glob.glob(os.path.join(day, "jobs", "*.json")))
-                for j in json.load(open(jf, encoding="utf-8")) if os.path.basename(j.get("out", "")) == f and j.get("tail")), None)
+                for j in json.load(open(jf, encoding="utf-8"))
+                if isinstance(j, dict) and os.path.basename(j.get("out", "")) == f and j.get("tail")), None)
     if not job or not os.path.exists(path):
         return
     st = os.path.join(day, "jobs", ("redo" if job["id"] == "redo" else "voice") + ".json.state")
@@ -710,9 +909,12 @@ def cut_tail(day, f):
     w = json.load(open(words_path(raw), encoding="utf-8"))
     full = job["fields"]["text"]
     text = full[:-len(job["tail"])].rstrip()
+    d, _ = load(day)
+    if taigi(d):
+        w["words"] = by_pauses(raw, full, w["words"])
     ct, _ = align(full, w["words"])
     last = ct[max(i for i, c in enumerate(text) if c not in PUNCT)]
-    gap = pause_after(raw, last[0] - 0.05)
+    gap = pause_after(raw, last[1] - 0.05, thr=-40.0) if taigi(d) else pause_after(raw, last[0] - 0.05)
     if gap:
         cut = min(gap[0] + 0.06, (gap[0] + gap[1]) / 2)
     else:
@@ -724,7 +926,11 @@ def cut_tail(day, f):
     x[len(x) - fade:] *= np.linspace(1, 0, fade) if x.ndim == 1 else np.linspace(1, 0, fade)[:, None]
     sf.write(path, x, sr)
     words = [[t, a, min(b, cut)] for t, a, b in w["words"] if a < cut]
-    json.dump(dict(duration=cut, words=words), open(words_path(path), "w", encoding="utf-8"), ensure_ascii=False)
+    length = cut
+    if d.get("PAUSE_MAX") or d.get("TEMPO", 1.0) != 1.0:
+        words, length = tighten(path, words, d.get("PAUSE_MAX"), d.get("TEMPO", 1.0))
+        print(f"  {f}: {cut:.1f} s -> {length:.1f} s (PAUSE_MAX {d.get('PAUSE_MAX')}, TEMPO {d.get('TEMPO', 1.0)})")
+    json.dump(dict(duration=length, words=words), open(words_path(path), "w", encoding="utf-8"), ensure_ascii=False)
     json.dump(dict(task=task, cut=round(cut, 3), raw=os.path.basename(raw)), open(side, "w"))
     print(f"  {f}: ends at {cut:.2f} s, before the throwaway line ({w['duration'] - cut:.2f} s cut; as it came: {os.path.basename(raw)})")
 
@@ -786,7 +992,7 @@ def anchor(day):
         amap.append([a, b, off]); off += b - a
     json.dump(amap, open(os.path.join(day, "clips", "anchor_map.json"), "w"))
     job = dict(id="anchor", endpoint="/videos/lip-sync",
-               fields=dict(engine="ltx2", aspect_ratio="9:16", audio_start_time="0", audio_duration=f"{total:.1f}",
+               fields=dict(engine="v2", aspect_ratio="9:16", audio_start_time="0", audio_duration=f"{total:.1f}",
                            prompt=d.get("ANCHOR_PROMPT", "新聞主播坐在主播台後面，看著鏡頭穩定播報，頭部和肩膀有自然的小動作，雙手交疊放在桌上，背景維持模糊")),
                files=dict(image=os.path.abspath(sp(day, d["ANCHOR"])).replace("\\", "/"), audio=os.path.abspath(wav).replace("\\", "/")),
                out=os.path.abspath(os.path.join(day, "clips", "anchor.mp4")).replace("\\", "/"))
@@ -819,8 +1025,14 @@ def check(day):
     """The transcript, and the spoken words it heard differently (pinyin compared: same-sounding words pass)."""
     from common import align
     from pypinyin import pinyin, Style
-    _, rows = load(day)
+    d, rows = load(day)
     w = transcribe_narr(day)
+    if taigi(d):   # the recogniser knows Mandarin only: what it heard, next to what was read, for a person to compare
+        raw = json.load(open(os.path.join(day, "voice", "narr_raw.words.json"), encoding="utf-8"))
+        print(f"{w['duration']:.1f} s. Taiwanese, as a Mandarin recogniser wrote it down (it writes by meaning and by sound; "
+              "look for a part that is missing):\n  " + "".join(x[0] for x in raw["words"]))
+        print("  read: " + " ".join(r[0] for r in rows))
+        return
     text = "\n".join(r[0] for r in rows)
     ct, info = align(text, w["words"])
     print(f"{w['duration']:.1f} s: " + "".join(x[0] for x in w["words"]))
@@ -942,7 +1154,7 @@ def ass_time(t):
 def render(day):
     d, rows = load(day)
     segs, narr_end = seg_starts(day, rows)
-    starts = [g[0] for g in segs]
+    starts = [0.0] + [g[0] for g in segs[1:]]   # the first picture is there from the first frame
     length = max(round((narr_end + 1.7) / 2) * 2.0, narr_end + 1.5)
     bed = music_bed(day, d, length)
     lines = [(a, b, r[2]) for a, b, r in zip(starts, starts[1:] + [length], rows)]

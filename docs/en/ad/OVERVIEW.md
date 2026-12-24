@@ -75,7 +75,7 @@ Before every batch that costs credits, give the price now and off-peak, and wait
    python explain/narration.py P jobs && python dreamfab/aip_runner.py P/jobs/voice_jobs.json
    python explain/narration.py P check
    ```
-   Voice v3 (`voxcpm2`) reads the text in whatever language it is written in.
+   Voice v3 (`voice_engine="v3"`) reads the text in whatever language it is written in.
 5. **Pictures** (the explain line's `SHOTS`):
    - **Existing work**: put video clips in `CLIPS` and write `"key:second"` in `SHOTS`.
    - **The product**: text-to-image v4 product shots, or image-to-video to make them move.
